@@ -2047,12 +2047,18 @@ void frmMain::onConnectionDataReceived(QString data)
 
         // Store work offset
         static QVector4D workOffset;
-        static QRegExp wpx("(?:WCO|W):([^,]*),([^,]*),([^,>|]*)(?:,([^,>|]*))*");
+        static QRegExp wpx("WCO:([^,]*),([^,]*),([^,>|]*)(?:,([^,>|]*))*");
+        // CR-1 uses W for offsets only in machine-position reporting mode.
+        static QRegExp crMachine("\\|M:");
+        static QRegExp crOffset("\\|W:([^,|>]+),([^,|>]+),([^,|>]+)(?:[|>])");
+        const bool standardOffset = wpx.indexIn(data) != -1;
+        const bool coastOffset = !standardOffset && crMachine.indexIn(data) != -1 && crOffset.indexIn(data) != -1;
+        const QRegExp &offsetMatch = standardOffset ? wpx : crOffset;
 
-        if (wpx.indexIn(data) != -1)
+        if (standardOffset || coastOffset)
         {
-            workOffset = QVector4D(wpx.cap(1).toDouble(), wpx.cap(2).toDouble(), wpx.cap(3).toDouble(),
-                                    wpx.cap(4).toDouble());
+            workOffset = QVector4D(offsetMatch.cap(1).toDouble(), offsetMatch.cap(2).toDouble(), offsetMatch.cap(3).toDouble(),
+                                    offsetMatch.cap(4).toDouble());
 
             m_machineBoundsDrawer->setTranslation(
                 -QVector3D(
@@ -2262,24 +2268,34 @@ void frmMain::onConnectionDataReceived(QString data)
                 break;
             }
 
-            // Update pins state
-            QString pinState;
-            static QRegExp pn("Pn:([^|^>]*)");
-            if (pn.indexIn(data) != -1) {
-                pinState.append(QString(tr("PS: %1")).arg(pn.cap(1)));
-            }
-
-            // Process spindle state
-            static QRegExp as("A:([^,^>^|]+)");
-            if (as.indexIn(data) != -1) {
-                QString q = as.cap(1);
-                ui->cmdFlood->setChecked(q.contains("F"));
-
-                if (!pinState.isEmpty()) pinState.append(" / ");
-                pinState.append(QString(tr("AS: %1")).arg(as.cap(1)));
-            }
-            ui->glwVisualizer->setPinState(pinState);
         }
+
+        // Update pins state
+        QString pinState;
+        static QRegExp pn("Pn:([^|^>]*)");
+        if (pn.indexIn(data) != -1) {
+            pinState.append(QString(tr("PS: %1")).arg(pn.cap(1)));
+        }
+
+        // CR-1 pin field is positional: probe, X, Y, Z. Display only.
+        static QRegExp crPins("\\|([P0][X0][Y0][Z0])(?=\\||>)");
+        if (crMachine.indexIn(data) != -1 && crPins.indexIn(data) != -1) {
+            QString pins = crPins.cap(1);
+            pins.remove(QChar('0'));
+            pinState = QString(tr("PS: %1")).arg(pins.isEmpty() ? QString("-") : pins);
+        }
+
+        // Process spindle state
+        static QRegExp as("A:([^,^>^|]+)");
+        if (as.indexIn(data) != -1) {
+            QString q = as.cap(1);
+            ui->cmdFlood->setChecked(q.contains("F"));
+
+            if (!pinState.isEmpty()) pinState.append(" / ");
+            pinState.append(QString(tr("AS: %1")).arg(as.cap(1)));
+        }
+        ui->glwVisualizer->setPinState(pinState);
+
 
         // Get feed/spindle values
         static QRegExp fs("FS:([^,]*),([^,^|^>]*)");
@@ -2295,6 +2311,10 @@ void frmMain::onConnectionDataReceived(QString data)
                 ui->cmdSpindle->setChecked(false);
             }
             ui->glwVisualizer->setSpeedState((QString(tr("F/S: %1 / %2")).arg(fs.cap(1)).arg(spindleSpeed)));
+        }
+
+        else if (crMachine.indexIn(data) != -1) {
+            ui->glwVisualizer->setSpeedState(tr("F/S: unavailable"));
         }
 
         // Store device state
