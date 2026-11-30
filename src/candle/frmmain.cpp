@@ -1953,7 +1953,7 @@ void frmMain::onConnectionDataReceived(QString data)
         m_statusReceived = true;
 
         // Update machine coordinates
-        static QRegExp mpx("MPos:([^,]*),([^,]*),([^,>|]*)(?:,([^,|]*))*");
+        static QRegExp mpx("(?:MPos|M):([^,]*),([^,]*),([^,>|]*)(?:,([^,|]*))*");
         if (mpx.indexIn(data) != -1) {
             ui->txtMPosX->setValue(mpx.cap(1).toDouble());
             ui->txtMPosY->setValue(mpx.cap(2).toDouble());
@@ -2047,7 +2047,7 @@ void frmMain::onConnectionDataReceived(QString data)
 
         // Store work offset
         static QVector4D workOffset;
-        static QRegExp wpx("WCO:([^,]*),([^,]*),([^,>|]*)(?:,([^,>|]*))*");
+        static QRegExp wpx("(?:WCO|W):([^,]*),([^,]*),([^,>|]*)(?:,([^,>|]*))*");
 
         if (wpx.indexIn(data) != -1)
         {
