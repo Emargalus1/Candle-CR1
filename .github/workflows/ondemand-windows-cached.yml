@@ -1,68 +1,50 @@
-name: Nightly / Windows (x64) - ondemand
-
+name: CR1 Windows security review (not approved for deployment)
 on:
   workflow_dispatch:
     inputs:
       branch_name:
-        description: 'Branch to run on'
+        description: 'Review branch (must match workflow ref)'
         required: true
-        default: 'master'
+        default: 'cr1-security-review'
         type: string
+
+permissions:
+  contents: read
 
 env:
   BUILD_TYPE: Release
-  VCPKG_DEFAULT_BINARY_CACHE: ${{github.workspace}}/vcpkg_cache
-  VCPKG_VERSION: '2025.07.25'
+  VCPKG_BINARY_SOURCES: clear
+  VCPKG_COMMIT: 'dd3097e305afa53f7b4312371f62058d2e665320'
 
 jobs:
-  build:
-    # windows-latest ships VS 2026 without the ATL component; the vcpkg
-    # 'atl' port (qt5 dependency) fails to find atlbase.h there.
+  review-build:
     runs-on: windows-2022
-
+    timeout-minutes: 360
     steps:
-    - uses: actions/checkout@v4
-      # Checkout the same branch that the workflow is running from
-      # (not from branch_name input which defaults to master)
-
-    - name: Cache vcpkg repository
-      uses: actions/cache@v4
-      id: cache-vcpkg-repo
-      with:
-        path: vcpkg
-        key: vcpkg-repo-${{ env.VCPKG_VERSION }}
-
-    - name: Cache vcpkg packages
-      uses: actions/cache@v4
-      id: cache-vcpkg-packages
-      with:
-        path: |
-          vcpkg_cache
-          vcpkg/downloads
-          vcpkg/buildtrees
-          vcpkg/packages
-          vcpkg/installed
-        key: vcpkg-packages-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
-        restore-keys: |
-          vcpkg-packages-${{ runner.os }}-
-
-    - name: Ensure vcpkg cache dir
+    - name: Verify selected review branch
+      shell: pwsh
+      env:
+        REQUESTED_BRANCH: ${{ inputs.branch_name }}
       run: |
-        if (!(Test-Path vcpkg_cache)) { New-Item -ItemType Directory -Path vcpkg_cache }
+        if ($env:GITHUB_REF_NAME -ne 'cr1-security-review' -or $env:REQUESTED_BRANCH -ne $env:GITHUB_REF_NAME) { throw 'Select the security review branch.' }
 
-    - name: Bootstrap vcpkg
-      if: steps.cache-vcpkg-repo.outputs.cache-hit != 'true'
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+
+    - name: Fetch exact vcpkg revision without restored caches
+      shell: pwsh
       run: |
-        if (Test-Path vcpkg) { Remove-Item -Recurse -Force vcpkg }
-        git clone --branch ${{ env.VCPKG_VERSION }} --depth 1 https://github.com/microsoft/vcpkg.git
+        git init vcpkg
+        if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
+        git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+        git -C vcpkg fetch --depth 1 origin $env:VCPKG_COMMIT
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency fetch failed' }
+        git -C vcpkg checkout --detach FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency checkout failed' }
+        if ((git -C vcpkg rev-parse HEAD) -ne $env:VCPKG_COMMIT) { throw 'Dependency revision mismatch' }
         ./vcpkg/bootstrap-vcpkg.bat
-
-    - name: Cache CMake build
-      uses: actions/cache@v4
-      id: cache-cmake
-      with:
-        path: build
-        key: cmake-${{ runner.os }}-${{ env.BUILD_TYPE }}-${{ github.sha }}
+        if ($LASTEXITCODE -ne 0) { throw 'Bootstrap failed' }
 
     - name: Configure CMake
       run: cmake -B ${{github.workspace}}/build -DCMAKE_INSTALL_PREFIX=${{github.workspace}}/build/Candle -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_TOOLCHAIN_FILE=${{github.workspace}}/vcpkg/scripts/buildsystems/vcpkg.cmake
@@ -73,12 +55,26 @@ jobs:
     - name: Install
       run: cmake --install ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
 
-    - name: Create archive
+    - name: Record file hashes and build identity
+      shell: pwsh
       run: |
-        Compress-Archive -Path ${{github.workspace}}/build/Candle -DestinationPath candle.zip
+        $root = (Resolve-Path build/Candle).Path
+        Get-ChildItem -LiteralPath $root -File -Recurse | Sort-Object FullName | ForEach-Object {
+          $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($_.FullName.Substring($root.Length + 1))"
+        } | Set-Content -Encoding utf8 SHA256SUMS.txt
+        @(
+          "Source commit: $env:GITHUB_SHA"
+          "vcpkg commit: $env:VCPKG_COMMIT"
+          "Runner: $env:RUNNER_OS / windows-2022"
+          "Status: experimental; malware clearance and CNC safety approval not established"
+        ) | Set-Content -Encoding utf8 BUILD-REVIEW.txt
 
-    - name: Upload artifact
-      uses: actions/upload-artifact@v4
+    - name: Security review evidence (no executable distribution)
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: Candle-${{ github.sha }}
-        path: ${{github.workspace}}/candle.zip
+        name: CR1-security-review-evidence-${{ github.sha }}
+        path: |
+          SHA256SUMS.txt
+          BUILD-REVIEW.txt
+        if-no-files-found: error
