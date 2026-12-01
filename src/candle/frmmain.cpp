@@ -1949,6 +1949,9 @@ void frmMain::onConnectionDataReceived(QString data)
 
     // Status response
     if (data[0] == '<') {
+        if (!data.endsWith('>')) return;
+        m_lastStatusReport.start();
+        m_statusTimeoutWarned = false;
         DeviceState state = DeviceUnknown;
 
         m_statusReceived = true;
@@ -2726,6 +2729,8 @@ void frmMain::onConnectionErrorOccurred(QString error)
 
 void frmMain::onConnectionConnected()
 {
+    m_lastStatusReport.start();
+    m_statusTimeoutWarned = false;
     ui->txtStatus->setText(tr("Port opened"));
     ui->txtStatus->setStyleSheet(QString("background-color: palette(button); color: palette(text);"));
 
@@ -2763,6 +2768,8 @@ void frmMain::onConnectionConnected()
 
 void frmMain::onConnectionDisconnected()
 {
+    m_lastStatusReport.invalidate();
+    m_statusTimeoutWarned = false;
     updateControlsState();
     ui->txtStatus->setText(tr("Not connected / coordinates stale"));
 }
@@ -2788,7 +2795,15 @@ void frmMain::onTimerConnection()
 
 void frmMain::onTimerStateQuery()
 {
-    if (m_currentConnection->isConnected() && m_resetCompleted && m_statusReceived) {
+    // Diagnostic only: do not infer that the machine has stopped.
+    if (m_currentConnection && m_currentConnection->isConnected() && m_resetCompleted
+        && m_lastStatusReport.isValid() && !m_statusTimeoutWarned
+        && m_lastStatusReport.elapsed() > qMax<qint64>(3000, 5LL * m_timerStateQuery.interval())) {
+        m_statusTimeoutWarned = true;
+        ui->txtStatus->setText(tr("Status timeout / coordinates stale"));
+        ui->txtConsole->appendPlainText(tr("Controller status timed out; machine state is unverified."));
+    }
+    if (m_currentConnection && m_currentConnection->isConnected() && m_resetCompleted && m_statusReceived) {
         m_currentConnection->send("?");
         m_statusReceived = false;
     }
@@ -4554,6 +4569,8 @@ void frmMain::loadPlugins()
 
 void frmMain::grblReset()
 {
+    m_lastStatusReport.start();
+    m_statusTimeoutWarned = false;
     m_currentConnection->send("\x18");
 
     setSenderState(SenderStopped);
