@@ -1937,6 +1937,7 @@ void frmMain::on_sliProgram_valueChanged(int value)
 
 void frmMain::onConnectionDataReceived(QString data)
 {
+    if (data.isEmpty()) return;
     // Filter prereset responses
     if (m_reseting) {
         if (!dataIsReset(data)) return;
@@ -1954,7 +1955,8 @@ void frmMain::onConnectionDataReceived(QString data)
 
         // Update machine coordinates
         static QRegExp mpx("\\|(?:MPos|M):([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+))(?:,([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)))?(?=\\||>)");
-        if (mpx.indexIn(data) != -1) {
+        const bool machineCoordinatesReported = mpx.indexIn(data) != -1;
+        if (machineCoordinatesReported) {
             ui->txtMPosX->setValue(mpx.cap(1).toDouble());
             ui->txtMPosY->setValue(mpx.cap(2).toDouble());
             ui->txtMPosZ->setValue(mpx.cap(3).toDouble());
@@ -1982,7 +1984,7 @@ void frmMain::onConnectionDataReceived(QString data)
             state = m_deviceStatuses.key(stx.cap(1), DeviceUnknown);
 
             // Update status
-            if (state != m_deviceState) {
+            if (state != m_deviceState || machineCoordinatesReported) {
                 ui->txtStatus->setText(m_statusCaptions[state]);
                 ui->txtStatus->setStyleSheet(QString("background-color: %1; color: %2;")
                                                 .arg(m_statusBackColors[state]).arg(m_statusForeColors[state]));
@@ -2315,6 +2317,12 @@ void frmMain::onConnectionDataReceived(QString data)
 
         else if (crMachine.indexIn(data) != -1) {
             ui->glwVisualizer->setSpeedState(tr("F/S: unavailable"));
+        }
+
+        // Warn when this report does not provide supported machine coordinates.
+        // This is a display warning, not a motion interlock.
+        if (!machineCoordinatesReported) {
+            ui->txtStatus->setText(m_statusCaptions[state] + tr(" / machine coordinates unverified"));
         }
 
         // Store device state
@@ -2756,6 +2764,7 @@ void frmMain::onConnectionConnected()
 void frmMain::onConnectionDisconnected()
 {
     updateControlsState();
+    ui->txtStatus->setText(tr("Not connected / coordinates stale"));
 }
 
 void frmMain::onTimerConnection()
