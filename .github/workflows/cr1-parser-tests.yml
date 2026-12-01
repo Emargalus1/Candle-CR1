@@ -1,0 +1,16 @@
+name: CR1 source parser tests
+on:
+  push:
+    branches: [cr1-parser-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run source-derived parser checks
+        run: python3 -m unittest discover -s tests -p test_cr1_source_parser.py -v
