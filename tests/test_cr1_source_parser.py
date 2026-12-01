@@ -49,10 +49,28 @@ class ParserTests(unittest.TestCase):
     def test_alarm(self):
         self.assertEqual(pattern("stx").search("<Alarm|M:1,2,3|0X00>").group(1),"Alarm")
 
-    @unittest.expectedFailure
     def test_malformed_numeric_should_be_rejected(self):
-        # Current parser matches nonnumeric coordinates; Qt conversion may yield zero.
         self.assertIsNone(pattern("mpx").search("<Idle|M:bad,2,3|0000>"))
+
+    def test_incomplete_and_invalid_machine(self):
+        for raw in ["1,,3", "1,2", "1,2,3junk", "1,2,3,4,5", "NaN,2,3", "1,2,3,"]:
+            with self.subTest(raw=raw):
+                self.assertIsNone(pattern("mpx").search("<Idle|M:"+raw+"|0000>"))
+
+    def test_invalid_offsets(self):
+        for raw in ["1,,3", "1,2", "1,2,3bad", "NaN,2,3"]:
+            with self.subTest(raw=raw):
+                self.assertIsNone(pattern("crOffset").search("<Idle|M:1,2,3|W:"+raw+">"))
+                self.assertIsNone(pattern("wpx").search("<Idle|MPos:1,2,3|WCO:"+raw+">"))
+
+    def test_standard_four_axis(self):
+        report = "<Idle|MPos:1,2,3,4|WCO:0,0,0,1>"
+        self.assertEqual(tuple(map(float,pattern("mpx").search(report).groups())), (1,2,3,4))
+        self.assertEqual(tuple(map(float,pattern("wpx").search(report).groups())), (0,0,0,1))
+
+    def test_signed_decimal(self):
+        report = "<Idle|M:+1.25,-.5,0.000>"
+        self.assertEqual(tuple(map(float,pattern("mpx").search(report).groups()[:3])), (1.25,-.5,0))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
