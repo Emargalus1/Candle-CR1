@@ -1953,7 +1953,7 @@ void frmMain::onConnectionDataReceived(QString data)
         m_statusReceived = true;
 
         // Update machine coordinates
-        static QRegExp mpx("(?:MPos|M):([^,]*),([^,]*),([^,>|]*)(?:,([^,|]*))*");
+        static QRegExp mpx("\\|(?:MPos|M):([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+))(?:,([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)))?(?=\\||>)");
         if (mpx.indexIn(data) != -1) {
             ui->txtMPosX->setValue(mpx.cap(1).toDouble());
             ui->txtMPosY->setValue(mpx.cap(2).toDouble());
@@ -2047,10 +2047,10 @@ void frmMain::onConnectionDataReceived(QString data)
 
         // Store work offset
         static QVector4D workOffset;
-        static QRegExp wpx("WCO:([^,]*),([^,]*),([^,>|]*)(?:,([^,>|]*))*");
+        static QRegExp wpx("\\|WCO:([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+))(?:,([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)))?(?=\\||>)");
         // CR-1 uses W for offsets only in machine-position reporting mode.
         static QRegExp crMachine("\\|M:");
-        static QRegExp crOffset("\\|W:([^,|>]+),([^,|>]+),([^,|>]+)(?:[|>])");
+        static QRegExp crOffset("\\|W:([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)),([+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+))(?=\\||>)");
         const bool standardOffset = wpx.indexIn(data) != -1;
         const bool coastOffset = !standardOffset && crMachine.indexIn(data) != -1 && crOffset.indexIn(data) != -1;
         const QRegExp &offsetMatch = standardOffset ? wpx : crOffset;
