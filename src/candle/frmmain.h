@@ -7,6 +7,7 @@
 #include <QMainWindow>
 #include <QSettings>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QBasicTimer>
 #include <QStringList>
 #include <QList>
@@ -426,6 +427,8 @@ private:
     bool m_resetCompleted;
     bool m_aborting;
     bool m_statusReceived;
+    QElapsedTimer m_lastStatusReport;
+    bool m_statusTimeoutWarned = false;
 
     bool m_heightMapMode;
 
