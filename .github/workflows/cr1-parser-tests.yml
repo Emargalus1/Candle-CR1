@@ -14,3 +14,8 @@ jobs:
           persist-credentials: false
       - name: Run source-derived parser checks
         run: python3 -m unittest discover -s tests -p test_cr1_source_parser.py -v
+
+      - name: Install Qt5 runtime for parser tests
+        run: sudo apt-get update && sudo apt-get install -y python3-pyqt5
+      - name: Run Qt5 parser checks
+        run: /usr/bin/python3 -m unittest discover -s tests -p test_cr1_qt_parser.py -v
